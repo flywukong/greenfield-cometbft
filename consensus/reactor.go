@@ -1624,7 +1624,14 @@ type ProposalMessage struct {
 
 // ValidateBasic performs basic validation.
 func (m *ProposalMessage) ValidateBasic() error {
-	return m.Proposal.ValidateBasic()
+	if err := m.Proposal.ValidateBasic(); err != nil {
+		return err
+	}
+	// SetHasProposal sizes the peer's part bit array from this header.
+	if total := m.Proposal.BlockID.PartSetHeader.Total; total > types.MaxBlockPartsCount {
+		return fmt.Errorf("proposal has too many block parts: %d, max: %d", total, types.MaxBlockPartsCount)
+	}
+	return nil
 }
 
 // String returns a string representation.

@@ -774,6 +774,26 @@ func TestNewRoundStepMessageValidateHeight(t *testing.T) {
 	}
 }
 
+func TestProposalMessageValidateBasic(t *testing.T) {
+	blockID := types.BlockID{
+		Hash: tmhash.Sum([]byte("block")),
+		PartSetHeader: types.PartSetHeader{
+			Total: types.MaxBlockPartsCount,
+			Hash:  tmhash.Sum([]byte("parts")),
+		},
+	}
+	msg := &ProposalMessage{Proposal: types.NewProposal(1, 0, -1, blockID)}
+	msg.Proposal.Signature = []byte{1}
+	require.NoError(t, msg.ValidateBasic())
+
+	msg.Proposal.BlockID.PartSetHeader.Total++
+	require.ErrorContains(t, msg.ValidateBasic(), "too many block parts")
+
+	msg.Proposal.BlockID.PartSetHeader.Total = 1
+	msg.Proposal.Signature = nil
+	require.ErrorContains(t, msg.ValidateBasic(), "signature is missing")
+}
+
 func TestNewValidBlockMessageValidateBasic(t *testing.T) {
 	testCases := []struct {
 		malleateFn func(*NewValidBlockMessage)
