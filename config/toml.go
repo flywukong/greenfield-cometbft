@@ -2,12 +2,14 @@ package config
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"text/template"
 
+	"github.com/cometbft/cometbft/crypto/ed25519"
 	cmtos "github.com/cometbft/cometbft/libs/os"
 )
 
@@ -582,15 +584,19 @@ func ResetTestRootWithChainID(testName string, chainID string) *Config {
 	if !cmtos.FileExists(configFilePath) {
 		writeDefaultConfigFile(configFilePath)
 	}
+	privKey := ed25519.GenPrivKey()
+	pubKey := privKey.PubKey()
+	pubKeyB64 := base64.StdEncoding.EncodeToString(pubKey.Bytes())
 	if !cmtos.FileExists(genesisFilePath) {
 		if chainID == "" {
 			chainID = "cometbft_test"
 		}
-		testGenesis := fmt.Sprintf(testGenesisFmt, chainID)
+		testGenesis := fmt.Sprintf(testGenesisFmt, chainID, pubKeyB64)
 		cmtos.MustWriteFile(genesisFilePath, []byte(testGenesis), 0644)
 	}
 	// we always overwrite the priv val
-	cmtos.MustWriteFile(privKeyFilePath, []byte(testPrivValidatorKey), 0644)
+	keyJSON := fmt.Sprintf(testPrivValidatorKeyFmt, pubKey.Address().String(), pubKeyB64, base64.StdEncoding.EncodeToString(privKey.Bytes()))
+	cmtos.MustWriteFile(privKeyFilePath, []byte(keyJSON), 0600)
 	cmtos.MustWriteFile(privStateFilePath, []byte(testPrivValidatorState), 0644)
 
 	config := TestConfig().SetRoot(rootDir)
@@ -623,7 +629,7 @@ var testGenesisFmt = `{
     {
       "pub_key": {
         "type": "tendermint/PubKeyEd25519",
-        "value":"AT/+aaL1eB0477Mud9JMm8Sh8BIvOYlPGC9KkIUmFaE="
+        "value":"%s"
       },
       "power": "10",
       "name": ""
@@ -632,15 +638,15 @@ var testGenesisFmt = `{
   "app_hash": ""
 }`
 
-var testPrivValidatorKey = `{
-  "address": "A3258DCBF45DCA0DF052981870F2D1441A36D145",
+var testPrivValidatorKeyFmt = `{
+  "address": "%s",
   "pub_key": {
     "type": "tendermint/PubKeyEd25519",
-    "value": "AT/+aaL1eB0477Mud9JMm8Sh8BIvOYlPGC9KkIUmFaE="
+    "value": "%s"
   },
   "priv_key": {
     "type": "tendermint/PrivKeyEd25519",
-    "value": "EVkqJO/jIXp3rkASXfh9YnyToYXRXhBr6g9cQVxPFnQBP/5povV4HTjvsy530kybxKHwEi85iU8YL0qQhSYVoQ=="
+    "value": "%s"
   }
 }`
 
