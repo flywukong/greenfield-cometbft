@@ -24,6 +24,7 @@ import (
 	rpclocal "github.com/cometbft/cometbft/rpc/client/local"
 	ctypes "github.com/cometbft/cometbft/rpc/core/types"
 	rpcclient "github.com/cometbft/cometbft/rpc/jsonrpc/client"
+	rpctypes "github.com/cometbft/cometbft/rpc/jsonrpc/types"
 	rpctest "github.com/cometbft/cometbft/rpc/test"
 	"github.com/cometbft/cometbft/types"
 )
@@ -502,24 +503,23 @@ func TestTx(t *testing.T) {
 	}
 }
 
-func TestTxSearchWithTimeout(t *testing.T) {
-	// Get a client with a time-out of 10 secs.
-	timeoutClient := getHTTPClientWithTimeout(10)
+func TestRemoteSearchDisabled(t *testing.T) {
+	c := getHTTPClientWithTimeout(10)
+	var rpcErr *rpctypes.RPCError
 
-	_, _, tx := MakeTxKV()
-	_, err := timeoutClient.BroadcastTxCommit(context.Background(), tx)
-	require.NoError(t, err)
+	_, err := c.TxSearch(ctx, "tx.height=1", false, nil, nil, "asc")
+	require.ErrorAs(t, err, &rpcErr)
+	require.Equal(t, -32601, rpcErr.Code)
 
-	// query using a compositeKey (see kvstore application)
-	result, err := timeoutClient.TxSearch(context.Background(), "app.creator='Cosmoshi Netowoko'", false, nil, nil, "asc")
-	require.Nil(t, err)
-	require.Greater(t, len(result.Txs), 0, "expected a lot of transactions")
+	_, err = c.BlockSearch(ctx, "block.height=1", nil, nil, "asc")
+	require.ErrorAs(t, err, &rpcErr)
+	require.Equal(t, -32601, rpcErr.Code)
 }
 
 // This test does nothing if we do not call app.SetGenBlockEvents() within main_test.go
 // It will nevertheless pass as there are no events being generated.
 func TestBlockSearch(t *testing.T) {
-	c := getHTTPClient()
+	c := getLocalClient()
 
 	// first we broadcast a few txs
 	for i := 0; i < 10; i++ {
@@ -542,7 +542,7 @@ func TestBlockSearch(t *testing.T) {
 
 }
 func TestTxSearch(t *testing.T) {
-	c := getHTTPClient()
+	c := getLocalClient()
 
 	// first we broadcast a few txs
 	for i := 0; i < 10; i++ {
@@ -561,8 +561,7 @@ func TestTxSearch(t *testing.T) {
 	find := result.Txs[len(result.Txs)-1]
 	anotherTxHash := types.Tx("a different tx").Hash()
 
-	for _, c := range GetClients() {
-
+	t.Run("local", func(t *testing.T) {
 		// now we query for the tx.
 		result, err := c.TxSearch(context.Background(), fmt.Sprintf("tx.hash='%v'", find.Hash), true, nil, nil, "asc")
 		require.Nil(t, err)
@@ -662,7 +661,7 @@ func TestTxSearch(t *testing.T) {
 		}
 		require.Equal(t, txCount, totalTx)
 		require.Len(t, seen, txCount)
-	}
+	})
 }
 
 func TestBatchedJSONRPCCalls(t *testing.T) {
